@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-licensing/request_dialog.py —— 客户申请正式授权（自包含 / 苹果风）
+licensing/request_dialog.py —— 客户申请正式授权（跟随应用主题）
 ======================================================================
 · 填写邮箱 → 生成申请内容（含机器码）
 · 邮件发送（mailto） 或 复制内容 → 微信 / QQ 手动发送
-· 不依赖外部 theme 模块
 """
 
 import re
@@ -17,31 +16,14 @@ from PyQt6.QtWidgets import (
     QLineEdit, QMessageBox, QFrame, QTextEdit,
 )
 
+from theme import Theme
+from libs.platform_utils import apply_titlebar_theme
 from .config import (
     APP_ID, APP_NAME,
     AUTHOR_NAME, AUTHOR_EMAIL, AUTHOR_EXTRA,
     REQUEST_EMAIL_SUBJECT, REQUEST_EMAIL_BODY,
     REQUEST_COPY_TEXT, REQUEST_HINT,
 )
-
-
-# ---------- 配色（与 dialog.py 保持一致） ----------
-_COL = {
-    "bg":            "#FFFFFF",
-    "fg":            "#1D1D1F",
-    "fg_mid":        "#48484A",
-    "fg_mute":       "#86868B",
-    "primary":       "#007AFF",
-    "primary_hover": "#0066D6",
-    "hairline":      "#E5E5E7",
-    "input_bg":      "#F5F5F7",
-    "input_focus":   "#FFFFFF",
-    "danger":        "#FF3B30",
-    "secondary_bg":  "#E8E8ED",
-    "secondary_fg":  "#1D1D1F",
-    "neutral_hover": "#DCDCE1",
-    "code_bg":       "#FAFAFA",
-}
 
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -52,15 +34,34 @@ class LicenseRequestDialog(QDialog):
     客户填写邮箱，生成授权申请。
     """
 
-    def __init__(self, machine_code: str, parent=None):
+    def __init__(self, machine_code: str, parent=None, theme=None):
         super().__init__(parent)
         self.machine_code = machine_code
+        self.theme = theme or getattr(parent, "theme", None) or Theme("light")
+        self._colors = {
+            "bg": self.theme.bg,
+            "fg": self.theme.fg,
+            "fg_mid": self.theme.fg_mid,
+            "fg_mute": self.theme.fg_mute,
+            "primary": self.theme.primary,
+            "primary_hover": self.theme.primary_hover,
+            "hairline": self.theme.hairline,
+            "input_bg": self.theme.input_bg,
+            "input_focus": self.theme.card_bg,
+            "danger": self.theme.danger,
+            "secondary_bg": self.theme.neutral_bg,
+            "secondary_fg": self.theme.neutral_fg,
+            "neutral_hover": self.theme.neutral_hover,
+            "neutral_press": self.theme.neutral_press,
+            "code_bg": self.theme.bg_deep,
+        }
 
         self.setWindowTitle(f"{APP_NAME} · 申请授权")
         self.setModal(True)
         self.setMinimumWidth(560)
         self.setMaximumWidth(640)
         self.setStyleSheet(self._qss())
+        apply_titlebar_theme(self, self.theme.is_dark)
 
         self._init_ui()
         self._restore_email()
@@ -134,16 +135,16 @@ class LicenseRequestDialog(QDialog):
 
         # 联系方式
         parts = [
-            f'<span style="color:{_COL["fg_mute"]}; font-size:11px;">'
+            f'<span style="color:{self._colors["fg_mute"]}; font-size:11px;">'
             f'作者邮箱：</span>'
         ]
         parts.append(
-            f'<span style="color:{_COL["primary"]}; font-size:11px; '
+            f'<span style="color:{self._colors["primary"]}; font-size:11px; '
             f'font-weight:500;">{AUTHOR_EMAIL}</span>'
         )
         if AUTHOR_EXTRA:
             parts.append(
-                f'<span style="color:{_COL["fg_mute"]}; font-size:11px;">'
+                f'<span style="color:{self._colors["fg_mute"]}; font-size:11px;">'
                 f'&nbsp;&nbsp;·&nbsp;&nbsp;{AUTHOR_EXTRA}</span>'
             )
 
@@ -291,12 +292,15 @@ class LicenseRequestDialog(QDialog):
 
     # ---------- QSS ----------
     def _qss(self) -> str:
-        c = _COL
+        c = self._colors
         return f"""
             QDialog {{
                 background-color: {c["bg"]};
                 color: {c["fg"]};
                 font-family: 'Microsoft YaHei UI', 'PingFang SC', sans-serif;
+            }}
+            QDialog QLabel {{
+                background-color: transparent;
             }}
             QLabel#req_title {{
                 color: {c["fg"]};
@@ -350,7 +354,7 @@ class LicenseRequestDialog(QDialog):
                 min-height: 18px;
             }}
             QPushButton:hover {{ background-color: {c["neutral_hover"]}; }}
-            QPushButton:pressed {{ background-color: #CFCFD5; }}
+            QPushButton:pressed {{ background-color: {c["neutral_press"]}; }}
             QPushButton#primary {{
                 background-color: {c["primary"]};
                 color: white;

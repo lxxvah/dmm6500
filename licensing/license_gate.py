@@ -15,7 +15,7 @@ import os
 import sys
 
 
-def ensure_licensed(parent=None, app_title: str = None) -> bool:
+def ensure_licensed(parent=None, app_title: str = None, theme=None) -> bool:
     """
     检查授权。通过 → True；未通过 → 弹对话框后返回 False。
 
@@ -73,7 +73,7 @@ def ensure_licensed(parent=None, app_title: str = None) -> bool:
         )
 
     title = app_title or APP_NAME
-    dlg = LicenseDialog(status, info, parent=parent)
+    dlg = LicenseDialog(status, info, parent=parent, theme=theme)
     dlg.setWindowTitle(f"{title} · 授权")
     ok = dlg.exec() == QDialog.DialogCode.Accepted
 

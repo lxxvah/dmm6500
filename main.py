@@ -109,7 +109,7 @@ def main():
 
     # 授权校验
     from licensing import ensure_licensed
-    if not ensure_licensed():
+    if not ensure_licensed(theme=Theme(initial_mode)):
         sys.exit(0)
 
     # 创建主窗口

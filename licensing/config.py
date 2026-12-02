@@ -25,6 +25,7 @@ APP_KEY = "DMM6500Monitor"
 # ============================================================
 AUTHOR_NAME    = "得鹿梦鱼"
 AUTHOR_EMAIL   = "792789598@qq.com"
+AUTHOR_QQ      = "792789598"
 AUTHOR_EXTRA   = "微信 / QQ：得鹿梦鱼"        # 可留空 ""
 AUTHOR_TAGLINE = "「莫道桑榆晚，为霞尚满天」"  # 邮件签名用
 
@@ -59,14 +60,14 @@ PLANS = [
     {
         "key":      "year",
         "title":    "1 年授权",
-        "price":    "¥ 0",
+        "price":    "¥ 20",
         "subtitle": "有效期 365 天",
         "badge":    "⭐ 推荐",
     },
     {
         "key":      "lifetime",
         "title":    "终身购买",
-        "price":    "¥ 0",
+        "price":    "¥ 100",
         "subtitle": "一次买断 · 永久使用",
         "badge":    None,
     },

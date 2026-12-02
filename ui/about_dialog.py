@@ -701,6 +701,7 @@ class AboutDialog(QDialog):
             status=LicenseResult.NOT_FOUND,
             info={},
             parent=self,
+            theme=self.theme,
         )
 
         result = dlg.exec()

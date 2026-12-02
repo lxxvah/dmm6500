@@ -19,6 +19,8 @@ from PyQt6.QtWidgets import (
     QLineEdit, QFileDialog, QMessageBox, QFrame,
 )
 
+from theme import Theme
+from libs.platform_utils import apply_titlebar_theme
 from .config import (
     APP_NAME, KEY_PREFIX, PLANS,
     AUTHOR_NAME, AUTHOR_EMAIL, AUTHOR_EXTRA,
@@ -78,10 +80,11 @@ class PlanCard(QFrame):
     clicked = pyqtSignal(str)
 
     def __init__(self, plan_key, title, price, subtitle,
-                 badge: str = None, parent=None):
+                 badge: str = None, colors=None, parent=None):
         super().__init__(parent)
         self.setObjectName("plan_card")
         self.plan_key = plan_key
+        self._colors = colors or _COL
         self._selected = False
         self._hover = False
         self._disabled = False
@@ -177,7 +180,7 @@ class PlanCard(QFrame):
         super().mousePressEvent(event)
 
     def _apply_style(self):
-        c = _COL
+        c = self._colors
 
         if self._disabled:
             border, bg, bw = c["hairline"], "transparent", 1
@@ -262,10 +265,12 @@ class PasteCleanLineEdit(QLineEdit):
 # 主对话框
 # ============================================================
 class LicenseDialog(QDialog):
-    def __init__(self, status: str, info: dict, parent=None):
+    def __init__(self, status: str, info: dict, parent=None, theme=None):
         super().__init__(parent)
         self.status = status
         self.info = info
+        self.theme = theme or getattr(parent, "theme", None) or Theme("light")
+        self._colors = _theme_colors(self.theme)
 
         self.setWindowTitle(f"{APP_NAME} · 授权")
         self.setModal(True)
@@ -273,6 +278,7 @@ class LicenseDialog(QDialog):
         self.setMaximumWidth(DIALOG_MAX_WIDTH)
         self.setWindowIcon(make_license_icon())
         self.setStyleSheet(self._qss())
+        apply_titlebar_theme(self, self.theme.is_dark)
 
         self.plan_keys = [p["key"] for p in PLANS]
         self.default_plan = self.plan_keys[0]
@@ -318,8 +324,9 @@ class LicenseDialog(QDialog):
                 price=plan["price"],
                 subtitle=plan["subtitle"],
                 badge=plan.get("badge"),
+                colors=self._colors,
             )
-            card.clicked.connect(self._on_plan_selected)
+            card.clicked.connect(self._on_plan_card_clicked)
             cards_row.addWidget(card)
             self._cards[plan["key"]] = card
 
@@ -435,6 +442,19 @@ class LicenseDialog(QDialog):
         self.key_label.setEnabled(not is_trial)
         self.activate_btn.setText(BTN_TRIAL if is_trial else BTN_ACTIVATE)
 
+    def _on_plan_card_clicked(self, plan_key: str):
+        card = self._cards.get(plan_key)
+        if card is None or card.is_disabled():
+            return
+
+        self._on_plan_selected(plan_key)
+        if plan_key in {"year", "lifetime"}:
+            QMessageBox.information(
+                self,
+                "购买授权",
+                f"如需购买，请联系 QQ 邮箱：\n{AUTHOR_EMAIL}",
+            )
+
     def _on_copy_machine(self):
         QGuiApplication.clipboard().setText(self.machine_edit.text())
         QMessageBox.information(self, MSG_COPY_OK_TITLE, MSG_COPY_OK_BODY)
@@ -499,11 +519,12 @@ class LicenseDialog(QDialog):
         dlg = LicenseRequestDialog(
             machine_code=self.machine_edit.text(),
             parent=self,
+            theme=self.theme,
         )
         dlg.exec()
 
     def _refresh_contact_text(self):
-        c = _COL
+        c = self._colors
         parts = []
         if CONTACT_HINT:
             parts.append(
@@ -532,12 +553,15 @@ class LicenseDialog(QDialog):
             QDesktopServices.openUrl(QUrl(f"mailto:{AUTHOR_EMAIL}"))
 
     def _qss(self) -> str:
-        c = _COL
+        c = self._colors
         return f"""
             QDialog {{
                 background-color: {c["bg"]};
                 color: {c["fg"]};
                 font-family: 'Microsoft YaHei UI', 'PingFang SC', sans-serif;
+            }}
+            QDialog QLabel {{
+                background-color: transparent;
             }}
             QLabel#lic_title {{
                 color: {c["fg"]};
@@ -577,7 +601,7 @@ class LicenseDialog(QDialog):
                 font-size: 12px;
             }}
             QLineEdit#lic_key:disabled {{
-                background-color: #F5F5F7;
+                background-color: {c["input_bg"]};
                 color: {c["fg_mute"]};
             }}
             QPushButton {{
@@ -590,13 +614,33 @@ class LicenseDialog(QDialog):
                 min-height: 18px;
             }}
             QPushButton:hover {{ background-color: {c["neutral_hover"]}; }}
-            QPushButton:pressed {{ background-color: #CFCFD5; }}
+            QPushButton:pressed {{ background-color: {c["neutral_press"]}; }}
             QPushButton#primary {{
                 background-color: {c["primary"]};
                 color: white;
             }}
             QPushButton#primary:hover {{ background-color: {c["primary_hover"]}; }}
         """
+
+
+def _theme_colors(theme: Theme) -> dict:
+    return {
+        "bg": theme.bg,
+        "fg": theme.fg,
+        "fg_mid": theme.fg_mid,
+        "fg_mute": theme.fg_mute,
+        "primary": theme.primary,
+        "primary_hover": theme.primary_hover,
+        "hairline": theme.hairline,
+        "input_bg": theme.input_bg,
+        "input_focus": theme.card_bg,
+        "danger": theme.danger,
+        "secondary_bg": theme.neutral_bg,
+        "secondary_fg": theme.neutral_fg,
+        "neutral_hover": theme.neutral_hover,
+        "neutral_press": theme.neutral_press,
+        "code_bg": theme.bg_deep,
+    }
 
 
 # ============================================================
