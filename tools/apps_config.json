@@ -14,6 +14,16 @@
       "key_prefix": "TEST-",
       "contact_email": "792789598@qq.com",
       "contact_extra": "微信 / QQ：得鹿梦鱼"
+    },
+    {
+      "id": "BloodPressureTest",
+      "name": "血压计自动化测试系统",
+      "key_prefix": "BPT-",
+      "contact_email": "792789598@qq.com",
+      "contact_extra": "微信 / QQ：得鹿梦鱼",
+      "private_key": "D:\\Python\\BloodPressureFunctionTest\\tools\\license_author\\private_key.pem",
+      "license_format": "bpt",
+      "output_filename": "license.lic"
     }
   ]
 }

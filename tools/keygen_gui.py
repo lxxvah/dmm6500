@@ -105,6 +105,98 @@ except Exception as e:
 
 
 # ======================================================================
+# 授权包生成（不同产品格式不同）
+# ======================================================================
+def _is_bpt_format(app: dict) -> bool:
+    return str(app.get("license_format", "")).lower() == "bpt"
+
+
+def build_license(app: dict, private_key, machine_code: str,
+                  licensee: str, edition: str, expire: str,
+                  note: str = "") -> dict:
+    """按应用配置生成授权包。
+
+    返回字典：
+        lic          写入 .lic 的 JSON 对象
+        lic_text     实际写入文件的文本（None 表示按旧版缩进重新序列化）
+        key_string   授权码（前缀 + Base64）
+        payload      用于邮件模板展示的 payload 字典
+        default_name 建议保存文件名
+
+    旧版格式（DMM6500）：payload 为 JSON 对象，签名对象序列化字节。
+    bpt 格式（血压计）：payload 为 JSON 字符串，签名该字符串 UTF-8 字节。
+    """
+    prefix = app.get("key_prefix", "APP-")
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    if _is_bpt_format(app):
+        payload = {
+            "app": app.get("id", ""),
+            "machine_code": machine_code,
+            "licensee": licensee,
+            "edition": edition,
+            "issued_at": now_str,
+            "expire": expire,
+        }
+        payload_str = json.dumps(
+            payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        )
+        signature = private_key.sign(
+            payload_str.encode("utf-8"), padding.PKCS1v15(), hashes.SHA256()
+        )
+        lic = {
+            "payload": payload_str,
+            "signature": base64.b64encode(signature).decode("ascii"),
+        }
+        lic_text = json.dumps(lic, ensure_ascii=False, indent=2)
+        key_string = prefix + base64.b64encode(
+            lic_text.encode("utf-8")
+        ).decode("ascii")
+        default_name = app.get("output_filename") or "license.lic"
+        return {
+            "lic": lic,
+            "lic_text": lic_text,
+            "key_string": key_string,
+            "payload": payload,
+            "default_name": default_name,
+        }
+
+    # ---- 旧版格式：保持原有行为不变 ----
+    payload = {
+        "app": app.get("id", "default"),
+        "machine_code": machine_code,
+        "licensee": licensee,
+        "edition": edition,
+        "expire": expire,
+        "issued_at": now_str,
+        "author": "得鹿梦鱼",
+    }
+    if note:
+        payload["note"] = note
+
+    data = json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    signature = private_key.sign(data, padding.PKCS1v15(), hashes.SHA256())
+    lic = {
+        "payload": payload,
+        "signature": base64.b64encode(signature).decode("ascii"),
+    }
+    raw = json.dumps(lic, ensure_ascii=False,
+                     separators=(",", ":")).encode("utf-8")
+    key_string = prefix + base64.b64encode(raw).decode("ascii")
+    default_name = (
+        f"license_{machine_code[:9].replace('-', '')}_"
+        f"{datetime.now():%Y%m%d}.lic"
+    )
+    return {
+        "lic": lic,
+        "lic_text": None,
+        "key_string": key_string,
+        "payload": payload,
+        "default_name": default_name,
+    }
+
+
+# ======================================================================
 # 苹果风配色
 # ======================================================================
 class C:
@@ -831,8 +923,10 @@ class KeygenWindow(QWidget):
         self._current_app = get_current_app(self._apps_cfg)
 
         self._last_lic: dict | None = None
+        self._last_lic_text: str | None = None
         self._last_key_string: str = ""
         self._last_default_name: str = ""
+        self._key_cache: dict = {}
 
         self._load_private_key()
         self._init_ui()
@@ -851,9 +945,23 @@ class KeygenWindow(QWidget):
             self._private_key = serialization.load_pem_private_key(
                 PRIVATE_KEY_PATH.read_bytes(), password=None
             )
+            self._key_cache[str(PRIVATE_KEY_PATH)] = self._private_key
         except Exception as e:
             QMessageBox.critical(None, "私钥加载失败", str(e))
             sys.exit(1)
+
+    def _get_private_key(self, app: dict):
+        """获取当前应用对应的私钥：应用配置了 private_key 则用专用私钥，否则用默认私钥。"""
+        custom = (app.get("private_key") or "").strip()
+        path = Path(custom) if custom else PRIVATE_KEY_PATH
+        cache_key = str(path)
+        if cache_key in self._key_cache:
+            return self._key_cache[cache_key]
+        if not path.is_file():
+            raise FileNotFoundError(f"未找到该应用的私钥：\n{path}")
+        key = serialization.load_pem_private_key(path.read_bytes(), password=None)
+        self._key_cache[cache_key] = key
+        return key
 
     def _init_ui(self):
         root = QVBoxLayout(self)
@@ -1125,6 +1233,10 @@ class KeygenWindow(QWidget):
         extra = app.get("contact_extra", "")
 
         parts = [f"应用：{name}", f"密钥前缀：{prefix}"]
+        if _is_bpt_format(app):
+            parts.append(
+                f"输出文件：{app.get('output_filename') or 'license.lic'}"
+            )
         if email:
             parts.append(f"联系邮箱：{email}")
         if extra:
@@ -1145,6 +1257,7 @@ class KeygenWindow(QWidget):
         set_current_app(self._apps_cfg, new_app["id"])
 
         self._last_lic = None
+        self._last_lic_text = None
         self._last_key_string = ""
         self._last_default_name = ""
         self.key_edit.clear()
@@ -1252,6 +1365,7 @@ class KeygenWindow(QWidget):
         self.email_subject_edit.setText("授权密钥")
         self.email_body_edit.clear()
         self._last_lic = None
+        self._last_lic_text = None
         self._last_key_string = ""
         self._last_default_name = ""
         self.copy_key_btn.setEnabled(False)
@@ -1275,51 +1389,37 @@ class KeygenWindow(QWidget):
             if ans != QMessageBox.StandardButton.Yes:
                 return
 
-        payload = {
-            "app": self._current_app.get("id", "default"),
-            "machine_code": machine,
-            "licensee": self.licensee_edit.text().strip() or "匿名",
-            "edition": self.edition_combo.currentData() or "standard",
-            "expire": self._compute_expire(),
-            "issued_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "author": "得鹿梦鱼",
-        }
-        note = self.note_edit.text().strip()
-        if note:
-            payload["note"] = note
+        try:
+            private_key = self._get_private_key(self._current_app)
+        except Exception as e:
+            QMessageBox.critical(self, "私钥加载失败", str(e))
+            return
 
         try:
-            data = json.dumps(payload, ensure_ascii=False,
-                              sort_keys=True).encode("utf-8")
-            signature = self._private_key.sign(
-                data, padding.PKCS1v15(), hashes.SHA256()
+            result = build_license(
+                app=self._current_app,
+                private_key=private_key,
+                machine_code=machine,
+                licensee=self.licensee_edit.text().strip() or "匿名",
+                edition=self.edition_combo.currentData() or "standard",
+                expire=self._compute_expire(),
+                note=self.note_edit.text().strip(),
             )
-            lic = {
-                "payload": payload,
-                "signature": base64.b64encode(signature).decode("ascii"),
-            }
         except Exception as e:
             QMessageBox.critical(self, "签名失败", str(e))
             return
 
-        raw = json.dumps(lic, ensure_ascii=False,
-                         separators=(",", ":")).encode("utf-8")
-        key_prefix = self._current_app.get("key_prefix", "APP-")
-        key_string = key_prefix + base64.b64encode(raw).decode("ascii")
+        self._last_lic = result["lic"]
+        self._last_lic_text = result["lic_text"]
+        self._last_key_string = result["key_string"]
+        self._last_default_name = result["default_name"]
 
-        self._last_lic = lic
-        self._last_key_string = key_string
-        self._last_default_name = (
-            f"license_{machine[:9].replace('-', '')}_"
-            f"{datetime.now():%Y%m%d}.lic"
-        )
-
-        self.key_edit.setPlainText(key_string)
+        self.key_edit.setPlainText(result["key_string"])
         self.copy_key_btn.setEnabled(True)
         self.save_lic_btn.setEnabled(True)
         self.send_email_btn.setEnabled(True)
 
-        self._fill_email_template(payload, key_string)
+        self._fill_email_template(result["payload"], result["key_string"])
 
     def _fill_email_template(self, payload: dict, key_string: str):
         name = payload.get("licensee", "客户")
@@ -1385,8 +1485,12 @@ class KeygenWindow(QWidget):
         if not path:
             return
         try:
-            with open(path, "w", encoding="utf-8") as f:
-                json.dump(self._last_lic, f, ensure_ascii=False, indent=2)
+            if self._last_lic_text is not None:
+                # bpt 格式：写入与授权码完全一致的字节，避免换行符转换
+                Path(path).write_bytes(self._last_lic_text.encode("utf-8"))
+            else:
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump(self._last_lic, f, ensure_ascii=False, indent=2)
         except Exception as e:
             QMessageBox.critical(self, "保存失败", str(e))
             return

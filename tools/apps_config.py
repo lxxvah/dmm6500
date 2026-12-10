@@ -6,11 +6,17 @@ tools/apps_config.py —— 应用列表配置（作者端专用）
 管理"这个签发工具服务于哪些软件"，保存到 exe 同目录的 apps_config.json。
 
 每个应用字段：
-    id            内部唯一标识（英文，勿改，用于校验）
+    id            内部唯一标识（英文，勿改；同时作为授权内容里的 app 字段）
     name          应用显示名（中文即可）
     key_prefix    密钥字符串前缀（客户端必须一致）
     contact_email 联系方式（用于邮件正文/申请对话框）
     contact_extra 附加联系方式（如微信号，可留空）
+
+可选字段：
+    private_key     该应用专用的私钥路径（留空则使用工具同目录 private_key.pem）
+    license_format  授权文件格式：留空为旧版（payload 为 JSON 对象），
+                    "bpt" 为血压计格式（payload 为 JSON 字符串）
+    output_filename 建议保存的授权文件名（留空则自动命名）
 
 打包后从 exe 同级目录读写；未打包时从本文件目录读写。
 """
@@ -49,6 +55,16 @@ def default_config() -> dict:
                 "key_prefix": "DMM6500-",
                 "contact_email": "your@email.com",
                 "contact_extra": "微信 / QQ：得鹿梦鱼",
+            },
+            {
+                "id": "BloodPressureTest",
+                "name": "血压计自动化测试系统",
+                "key_prefix": "BPT-",
+                "contact_email": "792789598@qq.com",
+                "contact_extra": "微信 / QQ：得鹿梦鱼",
+                "private_key": r"D:\Python\BloodPressureFunctionTest\tools\license_author\private_key.pem",
+                "license_format": "bpt",
+                "output_filename": "license.lic",
             },
         ],
     }
